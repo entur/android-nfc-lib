@@ -1,8 +1,6 @@
 name: Build libraries + example client
 on:
-    push:
-        branches-ignore:
-            - master
+    pull_request:
 
 concurrency:
     group: ${{ github.workflow }}-${{ github.ref }}
