@@ -20,16 +20,17 @@ buildscript {
     repositories repos
     dependencies {
         classpath 'com.android.tools.build:gradle:9.1.1'
+        // The JReleaser plugin upgrades jakarta.activation-api to 2.x (package jakarta.activation),
+        // which removes the javax.activation classes that the Android Gradle plugin's JAXB still needs.
+        classpath 'javax.activation:javax.activation-api:1.2.0'
     }
 }
 
 plugins {
-    id 'com.diffplug.spotless' version '8.12.0' apply false
     id 'com.github.ben-manes.versions' version '0.67.0' apply false // ./gradlew dependencyUpdates
-    id('io.github.gradle-nexus.publish-plugin') version '2.0.0'
+    id 'base' // the JReleaser plugin needs a clean task in the root project
+    id 'org.jreleaser' version '1.27.0'
 }
-
-apply from: 'version.gradle'
 
 def buildProjects() {
     subprojects.findAll { new File(it.projectDir, 'build.gradle').file }
@@ -125,7 +126,6 @@ ext.commonDependencies = {
 
 configure(buildProjects()) {
 
-    apply plugin: 'com.diffplug.spotless'
     apply plugin: 'com.github.ben-manes.versions'
 
     gradle.projectsEvaluated {
@@ -151,7 +151,7 @@ configure(androidLibraryProjects()) {
         defaultConfig {
             // set minSdkVersion per subproject
             targetSdkVersion 34
-            // versions are copied here from the properties to improve build time. See the version.gradle script.
+            // version and versionCode come from gradle.properties; the release workflows pass -Pversion
             versionCode Integer.parseInt(project.findProperty('versionCode'))
             versionName project.findProperty('version')
             testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
@@ -218,7 +218,6 @@ configure(androidLibraryProjects()) {
 // quality control + release
 configure(androidLibraryProjects()) {
     apply plugin: 'maven-publish'
-    apply plugin: 'signing'
 
     android {
         publishing {
@@ -294,16 +293,13 @@ configure(androidLibraryProjects()) {
                 }
             }
         }
-        if(project.hasProperty("signing.gnupg.keyName")) {
-            signing {
-                useGpgCmd()
-
-                // set
-                // signing.gnupg.keyName=xxx
-                // signing.gnupg.passphrase=yyy
-                // via command line
-
-                sign publishing.publications.release
+        publishing {
+            repositories {
+                // deployed to Maven Central by JReleaser, see the jreleaser block at the end
+                maven {
+                    name = 'staging'
+                    url = uri(rootProject.layout.buildDirectory.dir('staging-deploy'))
+                }
             }
         }
     }
@@ -314,7 +310,6 @@ configure(javaLibraryProjects()) {
 
     apply plugin: 'java-library'
     apply plugin: 'maven-publish'
-    apply plugin: 'signing'
 
     repositories repos
 
@@ -371,16 +366,11 @@ configure(javaLibraryProjects()) {
                     }
                 }
             }
-            if(project.hasProperty("signing.gnupg.keyName")) {
-                signing {
-                    useGpgCmd()
-
-                    // set
-                    // signing.gnupg.keyName=xxx
-                    // signing.gnupg.passphrase=yyy
-                    // via command line
-
-                    sign publishing.publications.release
+            repositories {
+                // deployed to Maven Central by JReleaser, see the jreleaser block at the end
+                maven {
+                    name = 'staging'
+                    url = uri(rootProject.layout.buildDirectory.dir('staging-deploy'))
                 }
             }
         }
@@ -420,14 +410,49 @@ configure(javaApplicationProjects()) {
 
 group = 'no.entur.android.nfc'
 
-nexusPublishing {
-    repositories {
-        // see https://central.sonatype.org/publish/publish-portal-ossrh-staging-api/#configuration
-        sonatype {
-            nexusUrl.set(uri("https://ossrh-staging-api.central.sonatype.com/service/local/"))
-            snapshotRepositoryUrl.set(uri("https://central.sonatype.com/repository/maven-snapshots/"))
+// Deploys build/staging-deploy (the 'staging' repository above) to Maven Central.
+// Run by the entur/gha-maven-central gradle-publish workflow, which passes -Pversion and the credentials.
+def stagingDeploy = layout.buildDirectory.dir('staging-deploy').get().asFile.path
+def isSnapshot = version.toString().endsWith('-SNAPSHOT')
+
+jreleaser {
+    signing {
+        active = 'ALWAYS'
+        armored = true
+    }
+    deploy {
+        maven {
+            mavenCentral {
+                sonatype {
+                    active = 'RELEASE'
+                    url = 'https://central.sonatype.com/api/v1/publisher'
+                    // Maven's POM model rejects packaging 'aar'; Maven Central still validates the POMs on upload
+                    verifyPom = false
+                    stagingRepository(stagingDeploy)
+                }
+            }
+            nexus2 {
+                snapshots {
+                    active = 'SNAPSHOT'
+                    applyMavenCentralRules = true
+                    // Maven's POM model rejects packaging 'aar'; Maven Central still validates the POMs on upload
+                    verifyPom = false
+                    snapshotSupported = true
+                    closeRepository = true
+                    releaseRepository = true
+                    url = 'https://ossrh-staging-api.central.sonatype.com/service/local'
+                    snapshotUrl = 'https://central.sonatype.com/repository/maven-snapshots/'
+                    stagingRepository(stagingDeploy)
+                }
+            }
+        }
+    }
+    release {
+        github {
+            // releases are tagged release-x.y.z as before; snapshots are not tagged
+            tagName = 'release-{{projectVersion}}'
+            skipTag = isSnapshot
+            skipRelease = true
         }
     }
 }
-
-
