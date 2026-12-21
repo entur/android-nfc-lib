@@ -50,7 +50,7 @@ jobs:
       - name: Configure git user
         run: |
           git config pull.rebase false
-          # to make sure merge to master works with shallow clone
+          # to make sure merge to main works with shallow clone
           git fetch --deepen=10
           git config --global user.email "github@entur.no"
           git config --global user.name "github"
@@ -80,7 +80,7 @@ jobs:
         run: |
           AUTH=$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)
           echo "::add-mask::$AUTH"
-          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $AUTH" push --atomic origin master --tags
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $AUTH" push --atomic origin main --tags
   publish:
     runs-on: ubuntu-latest
     timeout-minutes: 30
