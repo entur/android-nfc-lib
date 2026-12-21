@@ -4,30 +4,21 @@ on:
 
 jobs:
   snapshot:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # Builds with -Pversion=<next patch after the latest release-x.y.z tag>-SNAPSHOT,
+    # stages all libraries in build/staging-deploy and deploys them with JReleaser.
+    uses: entur/gha-maven-central/.github/workflows/gradle-publish.yml@v1
     permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Set up JDK 21
-        uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
-        with:
-          java-version: 21
-          distribution: temurin
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
-      - name: Gradle publish snapshot artifacts
-        run: |
-          echo $SONATYPE_GPG_KEY | base64 --decode | gpg --batch --no-tty --import --yes
-          ./gradlew build publishToSonatype -Psigning.gnupg.passphrase=$SONATYPE_GPG_KEY_PASSWORD -Psigning.gnupg.keyName=$SONATYPE_GPG_KEY_NAME -PsonatypeUsername=$SONATYPE_AUTH_USER -PsonatypePassword=$SONATYPE_AUTH_TOKEN  --info --stacktrace
-        env:
-          SONATYPE_GPG_KEY: ${{ secrets.SONATYPE_GPG_KEY }}
-          SONATYPE_GPG_KEY_PASSWORD: ${{ secrets.SONATYPE_GPG_KEY_PASSWORD }}
-          SONATYPE_GPG_KEY_NAME: ${{ secrets.SONATYPE_GPG_KEY_NAME }}
-          SONATYPE_AUTH_USER: ${{ secrets.SONATYPE_AUTH_USER }}
-          SONATYPE_AUTH_TOKEN: ${{ secrets.SONATYPE_AUTH_TOKEN }}
-
-
+      contents: write
+      issues: write
+    with:
+      snapshot: true
+      version_strategy: tag
+      version_tag_prefix: release-
+      next_version: patch
+      push_to_repo: false
+    secrets:
+      SONATYPE_AUTH_USER: ${{ secrets.SONATYPE_AUTH_USER }}
+      SONATYPE_AUTH_TOKEN: ${{ secrets.SONATYPE_AUTH_TOKEN }}
+      SONATYPE_GPG_KEY_PUBLIC: ${{ secrets.SONATYPE_GPG_KEY_PUBLIC }}
+      SONATYPE_GPG_KEY: ${{ secrets.SONATYPE_GPG_KEY }}
+      SONATYPE_GPG_KEY_PASSWORD: ${{ secrets.SONATYPE_GPG_KEY_PASSWORD }}
