@@ -32,8 +32,6 @@ plugins {
     id 'org.jreleaser' version '1.27.0'
 }
 
-apply from: 'version.gradle'
-
 def buildProjects() {
     subprojects.findAll { new File(it.projectDir, 'build.gradle').file }
 }
@@ -153,7 +151,7 @@ configure(androidLibraryProjects()) {
         defaultConfig {
             // set minSdkVersion per subproject
             targetSdkVersion 34
-            // versions are copied here from the properties to improve build time. See the version.gradle script.
+            // version and versionCode come from gradle.properties; the release workflows pass -Pversion
             versionCode Integer.parseInt(project.findProperty('versionCode'))
             versionName project.findProperty('version')
             testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
